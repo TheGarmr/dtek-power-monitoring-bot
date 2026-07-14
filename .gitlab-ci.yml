@@ -1,22 +1,62 @@
+include:
+  - project: "devops/ci-cd-templates"
+    ref: main
+    file: "/release/workflow.yaml"
+
 stages:
+  - prepare
   - build
+  - release
 
 variables:
-  DOCKER_IMAGE: $CI_REGISTRY_IMAGE
+  DOCKER_IMAGE_NAME: "dtek-power-monitoring-bot"
 
-build:
+prepare_version:
+  extends: .prepare_version
+
+build_image:
   stage: build
-  image: docker:24
-  services:
-    - docker:24-dind
+  image: docker:27.5.1-cli
+  interruptible: true
+  needs:
+    - job: prepare_version
+      artifacts: true
   variables:
-    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+      command:
+        - "--tls=false"
   before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - |
+      set -eu
+      : "${PRIVATE_DOCKER_REGISTRY_URL:?PRIVATE_DOCKER_REGISTRY_URL is required}"
+      : "${PRIVATE_DOCKER_REGISTRY_USERNAME:?PRIVATE_DOCKER_REGISTRY_USERNAME is required}"
+      : "${PRIVATE_DOCKER_REGISTRY_PASSWORD:?PRIVATE_DOCKER_REGISTRY_PASSWORD is required}"
+      if ! printf '%s' "$PRIVATE_DOCKER_REGISTRY_PASSWORD" \
+        | docker login \
+          --username "$PRIVATE_DOCKER_REGISTRY_USERNAME" \
+          --password-stdin "$PRIVATE_DOCKER_REGISTRY_URL" \
+          >/dev/null 2>&1; then
+        echo "Registry login failed"
+        exit 1
+      fi
   script:
-    - docker build -t power-monitoring:v0.1 .
-    - docker build -t $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA -t $DOCKER_IMAGE:latest .
-    - docker push $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA
-    - docker push $DOCKER_IMAGE:latest
-  only:
-    - main
+    - |
+      set -eu
+      DOCKER_IMAGE="${PRIVATE_DOCKER_REGISTRY_URL%/}/${DOCKER_IMAGE_NAME}"
+      docker build --pull \
+        --tag "${DOCKER_IMAGE}:${NEW_VERSION}" \
+        --tag "${DOCKER_IMAGE}:latest" \
+        .
+      docker push "${DOCKER_IMAGE}:${NEW_VERSION}"
+      docker push "${DOCKER_IMAGE}:latest"
+
+publish_release:
+  extends: .publish_release
+  needs:
+    - job: prepare_version
+      artifacts: true
+    - job: build_image
