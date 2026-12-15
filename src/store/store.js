@@ -44,7 +44,7 @@ export function getEntry(alias) {
 
 export function addEntry(
   alias,
-  { city, street, house, houses, resolvedHouse, telegramMessageId, telegramMessageDate, downSince, lastInfo, checkInterval }
+  { city, street, house, houses, resolvedHouse, telegramMessageId, telegramMessageDate, downSince, lastInfo, checkInterval, endDateHistory }
 ) {
   state[alias] = {
     alias,
@@ -59,6 +59,7 @@ export function addEntry(
     lastInfo: lastInfo || null,
     lastChecked: new Date().toISOString(),
     checkInterval: checkInterval ?? CRON_INITIAL_INTERVAL,
+    endDateHistory: endDateHistory || [],
   }
   saveState()
 }

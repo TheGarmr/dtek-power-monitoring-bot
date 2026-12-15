@@ -34,7 +34,13 @@ export function messageDownNoInfo(alias, { city, street, house }, downSince) {
   ].join("\n")
 }
 
-export function messageUpdatedInfo(alias, { city, street, house }, info) {
+function rescheduleLine(endDateHistory) {
+  if (!Array.isArray(endDateHistory) || endDateHistory.length < 2) return []
+  const chain = endDateHistory.map(formatSmartDtekDate).join(" → ")
+  return [`🔀 <i>Переноси відновлення: ${chain}</i>`]
+}
+
+export function messageUpdatedInfo(alias, { city, street, house }, info, endDateHistory) {
   const { sub_type, start_date, end_date } = info?.data?.[house] || {}
   const { updateTimestamp } = info || {}
 
@@ -49,13 +55,14 @@ export function messageUpdatedInfo(alias, { city, street, house }, info) {
     `🪫 <code>${formatDateRange(start_date, end_date)}</code>`,
     "",
     `⚠️ <i>${reason}.</i>`,
+    ...rescheduleLine(endDateHistory),
     "\n",
     `🔄 <i>Оновлено на сайті: ${updateTimestampFormatted}</i>`,
     `💬 <i>Перевірено: ${currentTime}</i>`,
   ].join("\n")
 }
 
-export function messageRestored(alias, { city, street, house }, downSince) {
+export function messageRestored(alias, { city, street, house }, downSince, endDateHistory) {
   const downDate = new Date(downSince)
   const duration = formatDuration(downDate, new Date())
   const outageStart = formatTime(downDate)
@@ -67,6 +74,7 @@ export function messageRestored(alias, { city, street, house }, downSince) {
     `✅ <b>Електропостачання відновлено - ${currentTime}!</b>`,
     `🕐 <i>Початок відключення: ${outageStart}</i>`,
     `⏱ <i>Тривалість відключення: ${duration}</i>`,
+    ...rescheduleLine(endDateHistory),
   ].join("\n")
 }
 
@@ -75,7 +83,7 @@ export function messageRestoreRescheduled(alias, newEndDate) {
   return [
     `🏠 <b>${alias}</b>`,
     "",
-    `🔀 Відновлення елетроенергії перенесено на <b>${time}</b>`,
+    `🔀 Відновлення електроенергії перенесено на <b>${time}</b>`,
   ].join("\n")
 }
 

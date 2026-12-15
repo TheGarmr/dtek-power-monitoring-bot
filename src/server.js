@@ -12,6 +12,7 @@ import {
 import api from "./api.js"
 import { startCron } from "./cron/cron.js"
 import { startNtfyListener } from "./ntfy/listener.js"
+import { withAliasLock } from "./lock.js"
 import {
   loadState,
   addEntry,
@@ -86,6 +87,9 @@ async function handleDown(alias) {
       lastInfo: info,
       resolvedHouse,
       checkInterval: hasInfo ? CRON_INTERVAL : CRON_INITIAL_INTERVAL,
+      endDateHistory: resolvedHouse && info?.data?.[resolvedHouse]?.end_date
+        ? [info.data[resolvedHouse].end_date]
+        : [],
     })
     console.log(`✅ ${alias}: Telegram message sent (id: ${result.message_id})`)
   } catch (error) {
@@ -108,12 +112,14 @@ async function handleUp(alias) {
     street,
     telegramMessageId,
     newScheduleMessageId,
+    rescheduleMessageIds = [],
+    endDateHistory,
     downSince,
   } = entry
   const houses = normalizeHouses(entry)
   console.log(`⬆️ UP: ${alias} (${city}, ${street} ${houses.join(", ")})`)
 
-  const message = messageRestored(alias, { city, street, house: houses[0] }, downSince)
+  const message = messageRestored(alias, { city, street, house: houses[0] }, downSince, endDateHistory)
 
   try {
     if (telegramMessageId) {
@@ -139,6 +145,18 @@ async function handleUp(alias) {
     }
   }
 
+  for (const messageId of rescheduleMessageIds) {
+    try {
+      await deleteTelegramMessage(messageId)
+      console.log(`🗑️ ${alias}: reschedule notice ${messageId} deleted.`)
+    } catch (error) {
+      console.error(
+        `❌ Failed to delete reschedule notice ${messageId} for ${alias}:`,
+        error.message
+      )
+    }
+  }
+
   removeEntry(alias)
   console.log(`🗑️ ${alias}: removed from monitoring.`)
 }
@@ -152,8 +170,8 @@ api.listen(PORT, () => {
 startCron()
 
 startNtfyListener({
-  onDown: handleDown,
-  onUp: handleUp,
+  onDown: alias => withAliasLock(alias, () => handleDown(alias)),
+  onUp: alias => withAliasLock(alias, () => handleUp(alias)),
 })
 
 console.log("🚀 dtek-monitor service started.")

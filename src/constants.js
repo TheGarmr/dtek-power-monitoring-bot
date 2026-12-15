@@ -18,3 +18,4 @@ export const PORT = parseInt(process.env.PORT || "3000", 10)
 
 export const LAST_MESSAGE_FILE = path.resolve("artifacts", "last-message.json")
 export const STATE_FILE = path.resolve("artifacts", "state.json")
+export const NTFY_STATE_FILE = path.resolve("artifacts", "ntfy-cursor.json")
